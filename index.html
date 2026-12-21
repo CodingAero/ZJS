@@ -1,0 +1,1312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#f1f5f9" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <title>The 4 Row Game — Roll & Claim</title>
+  <!-- Tailwind CSS for clean, responsive utility styling -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Font: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <style>
+    /* Base typography, standalone background, and viewport lock */
+    html, body {
+      height: 100%;
+      width: 100%;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      overscroll-behavior: none;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: radial-gradient(circle at top, #f8fafc 0%, #e2e8f0 100%);
+      color: #0f172a;
+      -webkit-font-smoothing: antialiased;
+      touch-action: manipulation;
+    }
+
+    /* Fluid 4x4 grid that fills available space without overflowing */
+    .grid-stage {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #game-grid {
+      width: min(100%, 42vh, 360px);
+      aspect-ratio: 1 / 1;
+    }
+
+    /* 3D-style Pip Die */
+    .die-face {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+      gap: 3px;
+      padding: 8px;
+      width: clamp(58px, 8.5dvh, 76px);
+      height: clamp(58px, 8.5dvh, 76px);
+      background: linear-gradient(145deg, #ffffff, #f1f5f9);
+      border-radius: 16px;
+      border: 2px solid #e2e8f0;
+      box-shadow:
+        0 8px 20px -6px rgba(15, 23, 42, 0.14),
+        inset 0 -3px 0 rgba(148, 163, 184, 0.25),
+        inset 0 2px 0 rgba(255, 255, 255, 0.9);
+      transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .pip {
+      width: clamp(8px, 1.3dvh, 12px);
+      height: clamp(8px, 1.3dvh, 12px);
+      border-radius: 9999px;
+      background: #1e293b;
+      align-self: center;
+      justify-self: center;
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+      opacity: 0;
+      transform: scale(0.5);
+      transition: opacity 0.12s ease, transform 0.12s ease;
+    }
+
+    .pip.visible {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    /* Numeric display for >9 sided dice */
+    .die-number {
+      font-size: 2rem;
+      font-weight: 800;
+      color: #1e293b;
+      line-height: 1;
+      grid-column: 1 / -1;
+      grid-row: 1 / -1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Rolling shake & tumble animation */
+    @keyframes dieRoll {
+      0%   { transform: rotate(0deg) scale(1); }
+      20%  { transform: rotate(-18deg) scale(1.08) translateY(-4px); }
+      40%  { transform: rotate(20deg) scale(0.96) translateY(2px); }
+      60%  { transform: rotate(-14deg) scale(1.06) translateY(-3px); }
+      80%  { transform: rotate(10deg) scale(1.02) translateY(1px); }
+      100% { transform: rotate(0deg) scale(1); }
+    }
+
+    .die-rolling {
+      animation: dieRoll 0.65s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+    }
+
+    /* Highlighted selectable cells */
+    @keyframes pulseBorderP1 {
+      0%, 100% { box-shadow: 0 0 0 0 var(--p1-pulse, rgba(37, 99, 235, 0.45)); }
+      50%      { box-shadow: 0 0 0 6px rgba(0, 0, 0, 0); }
+    }
+    @keyframes pulseBorderP2 {
+      0%, 100% { box-shadow: 0 0 0 0 var(--p2-pulse, rgba(236, 72, 153, 0.45)); }
+      50%      { box-shadow: 0 0 0 6px rgba(0, 0, 0, 0); }
+    }
+
+    .cell-selectable-p1 {
+      border-color: var(--p1-border, #2563eb) !important;
+      background-color: var(--p1-soft, #eff6ff) !important;
+      color: var(--p1-text, #1d4ed8) !important;
+      cursor: pointer;
+      animation: pulseBorderP1 1.6s infinite;
+      transform: translateY(-1px);
+    }
+    .cell-selectable-p1:hover {
+      background-color: var(--p1-soft-hover, #dbeafe) !important;
+      transform: translateY(-2px) scale(1.03);
+    }
+
+    .cell-selectable-p2 {
+      border-color: var(--p2-border, #ec4899) !important;
+      background-color: var(--p2-soft, #fdf2f8) !important;
+      color: var(--p2-text, #be185d) !important;
+      cursor: pointer;
+      animation: pulseBorderP2 1.6s infinite;
+      transform: translateY(-1px);
+    }
+    .cell-selectable-p2:hover {
+      background-color: var(--p2-soft-hover, #fce7f3) !important;
+      transform: translateY(-2px) scale(1.03);
+    }
+
+    /* Rainbow swatch & claimed cell styling */
+    .rainbow-bg {
+      background: linear-gradient(135deg, #ef4444, #f59e0b, #10b981, #3b82f6, #8b5cf6, #ec4899) !important;
+      border-color: rgba(255, 255, 255, 0.65) !important;
+    }
+
+    /* Highlighted stealable opponent cells (when rolling a 6) */
+    @keyframes pulseSteal {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.55); }
+      50%      { box-shadow: 0 0 0 6px rgba(245, 158, 11, 0); }
+    }
+
+    .cell-stealable {
+      border-color: #f59e0b !important;
+      cursor: pointer;
+      animation: pulseSteal 1.4s infinite;
+      transform: translateY(-1px);
+    }
+    .cell-stealable:hover {
+      transform: translateY(-2px) scale(1.04);
+      filter: brightness(1.08);
+    }
+
+    .steal-badge {
+      position: absolute;
+      top: 4px;
+      right: 5px;
+      font-size: 10px;
+      line-height: 1;
+      font-weight: 800;
+      color: #fef3c7;
+      background: rgba(15, 23, 42, 0.45);
+      padding: 2px 4px;
+      border-radius: 6px;
+      letter-spacing: 0.02em;
+    }
+
+    /* Claimed cell pop-in */
+    @keyframes claimPop {
+      0%   { transform: scale(0.85); }
+      60%  { transform: scale(1.07); }
+      100% { transform: scale(1); }
+    }
+    .cell-claimed {
+      animation: claimPop 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Winning line glow */
+    @keyframes winGlow {
+      0%, 100% { transform: scale(1.02); filter: brightness(1); }
+      50%      { transform: scale(1.06); filter: brightness(1.12); }
+    }
+    .cell-winner {
+      animation: winGlow 1.1s ease-in-out infinite;
+      z-index: 10;
+      box-shadow: 0 0 0 3px #facc15, 0 10px 25px -5px rgba(250, 204, 21, 0.55) !important;
+    }
+
+    /* Confetti canvas overlay */
+    #confetti-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 50;
+    }
+
+    /* Fullscreen presentation styling */
+    body:fullscreen {
+      background: radial-gradient(circle at top, #f8fafc 0%, #e2e8f0 100%);
+      align-items: center;
+    }
+    body:-webkit-full-screen {
+      background: radial-gradient(circle at top, #f8fafc 0%, #e2e8f0 100%);
+      align-items: center;
+    }
+  </style>
+</head>
+<body class="h-[100dvh] w-screen flex items-center justify-center p-2 sm:p-4 overflow-hidden">
+  <!-- Confetti Canvas -->
+  <canvas id="confetti-canvas" aria-hidden="true"></canvas>
+
+  <!-- Main Card: flex column that fits inside 100dvh with zero scrolling -->
+  <main class="relative w-full max-w-md h-full max-h-[820px] flex flex-col justify-between bg-white/95 backdrop-blur rounded-3xl shadow-2xl border border-white/80 overflow-hidden">
+    <!-- Header -->
+    <header class="flex-shrink-0 px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between border-b border-slate-100">
+      <div class="min-w-0">
+        <h1 class="text-lg sm:text-2xl font-extrabold tracking-tight text-slate-900 truncate">
+          The <span class="text-indigo-600">4 Row</span> Game
+        </h1>
+        <p class="text-[11px] sm:text-xs font-medium text-slate-400 truncate">Roll, claim, steal &amp; get 4 in a row</p>
+      </div>
+      <div class="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
+        <button
+          id="btn-fullscreen"
+          type="button"
+          class="p-1.5 rounded-xl text-slate-600 bg-slate-100 hover:bg-slate-200 transition cursor-pointer"
+          title="Toggle Full Screen"
+          aria-label="Toggle Full Screen"
+        >
+          <svg id="icon-fs-enter" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4" />
+          </svg>
+          <svg id="icon-fs-exit" class="w-4 h-4 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 4v4H4M16 4v4h4M8 20v-4H4M16 20v-4h4" />
+          </svg>
+        </button>
+        <button
+          id="btn-toggle-rules"
+          type="button"
+          class="px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition cursor-pointer"
+          aria-expanded="false"
+          aria-controls="rules-panel"
+        >
+          Rules
+        </button>
+        <button
+          id="btn-new-game"
+          type="button"
+          class="px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 transition cursor-pointer"
+        >
+          New
+        </button>
+      </div>
+    </header>
+
+    <!-- Floating Rules Panel (overlay so toggling never causes page scroll) -->
+    <section
+      id="rules-panel"
+      class="hidden absolute left-3 right-3 top-[64px] sm:top-[76px] z-40 px-4 py-3.5 bg-white rounded-2xl shadow-xl border border-slate-200 text-xs text-slate-600 space-y-1.5"
+    >
+      <div class="flex items-center justify-between mb-1">
+        <span class="font-bold text-slate-800 text-sm">How to Play</span>
+        <button
+          id="btn-close-rules"
+          type="button"
+          class="text-slate-400 hover:text-slate-700 font-bold px-1.5 py-0.5 rounded-lg cursor-pointer"
+          aria-label="Close rules"
+        >
+          ✕
+        </button>
+      </div>
+      <p><strong class="text-slate-800" id="rule-range">1–4:</strong> Claim any unclaimed cell showing that number.</p>
+      <p><strong class="text-slate-800" id="rule-wild">5 (Wild):</strong> Claim any unclaimed cell on the board.</p>
+      <p><strong class="text-slate-800" id="rule-steal">6 (Steal):</strong> Switch any opponent-owned cell to yours.</p>
+      <p><strong class="text-slate-800">No moves?</strong> If no valid cell is available, your turn is skipped. First to 4 in a row, column, or diagonal wins!</p>
+    </section>
+
+    <!-- Scoreboard -->
+    <section class="flex-shrink-0 px-4 sm:px-6 py-2.5 sm:py-3 grid grid-cols-3 gap-2 sm:gap-2.5 bg-slate-50/50 border-b border-slate-100 relative">
+      <!-- Player 1 Tile + Dropdown Menu -->
+      <div class="relative">
+        <button
+          id="p1-card"
+          type="button"
+          class="w-full rounded-2xl p-2.5 sm:p-3 border-2 transition-all duration-200 flex flex-col items-center cursor-pointer"
+          aria-haspopup="true"
+          aria-expanded="false"
+          aria-controls="p1-menu"
+          title="Click to customize name & color"
+        >
+          <div class="flex items-center gap-1.5 max-w-full">
+            <span id="p1-dot" class="w-2.5 h-2.5 rounded-full flex-shrink-0"></span>
+            <span id="p1-name-label" class="text-xs font-bold truncate">Player 1</span>
+            <svg class="w-3 h-3 opacity-60 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+            </svg>
+          </div>
+          <span id="score-p1" class="text-xl sm:text-2xl font-extrabold mt-0.5 leading-none">0</span>
+        </button>
+
+        <!-- Player 1 Customization Dropdown -->
+        <div
+          id="p1-menu"
+          class="hidden absolute left-0 top-full mt-2 w-56 bg-white rounded-2xl shadow-xl border border-slate-200 p-3.5 z-30 text-left"
+        >
+          <label for="p1-name-input" class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+            Name
+          </label>
+          <input
+            id="p1-name-input"
+            type="text"
+            maxlength="16"
+            value="Player 1"
+            class="w-full px-2.5 py-1.5 text-sm font-medium text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-400 mb-3"
+          />
+          <span class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+            Color
+          </span>
+          <div id="p1-color-options" class="grid grid-cols-5 gap-1.5"></div>
+        </div>
+      </div>
+
+      <!-- Draws Score -->
+      <div class="rounded-2xl p-2.5 sm:p-3 border border-slate-200 bg-white flex flex-col items-center justify-center">
+        <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Draws</span>
+        <span id="score-draws" class="text-xl sm:text-2xl font-extrabold text-slate-700 mt-0.5 leading-none">0</span>
+      </div>
+
+      <!-- Player 2 Tile + Dropdown Menu -->
+      <div class="relative">
+        <button
+          id="p2-card"
+          type="button"
+          class="w-full rounded-2xl p-2.5 sm:p-3 border-2 transition-all duration-200 flex flex-col items-center cursor-pointer"
+          aria-haspopup="true"
+          aria-expanded="false"
+          aria-controls="p2-menu"
+          title="Click to customize name & color"
+        >
+          <div class="flex items-center gap-1.5 max-w-full">
+            <span id="p2-dot" class="w-2.5 h-2.5 rounded-full flex-shrink-0"></span>
+            <span id="p2-name-label" class="text-xs font-bold truncate">Player 2</span>
+            <svg class="w-3 h-3 opacity-60 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+            </svg>
+          </div>
+          <span id="score-p2" class="text-xl sm:text-2xl font-extrabold mt-0.5 leading-none">0</span>
+        </button>
+
+        <!-- Player 2 Customization Dropdown -->
+        <div
+          id="p2-menu"
+          class="hidden absolute right-0 top-full mt-2 w-56 bg-white rounded-2xl shadow-xl border border-slate-200 p-3.5 z-30 text-left"
+        >
+          <label for="p2-name-input" class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+            Name
+          </label>
+          <input
+            id="p2-name-input"
+            type="text"
+            maxlength="16"
+            value="Player 2"
+            class="w-full px-2.5 py-1.5 text-sm font-medium text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-400 mb-3"
+          />
+          <span class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+            Color
+          </span>
+          <div id="p2-color-options" class="grid grid-cols-5 gap-1.5"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Status Banner -->
+    <div class="flex-shrink-0 px-4 sm:px-6 pt-2.5 sm:pt-3">
+      <div
+        id="status-banner"
+        class="w-full rounded-2xl px-3 py-2 text-center text-xs sm:text-sm font-semibold transition-all duration-200 bg-indigo-50 text-indigo-700 border border-indigo-200/70"
+      >
+        Player 1's turn — press Space or click Roll Dice!
+      </div>
+    </div>
+
+    <!-- 4x4 Game Grid -->
+    <section class="grid-stage px-4 sm:px-6 py-2">
+      <div
+        id="game-grid"
+        class="grid grid-cols-4 gap-2 sm:gap-2.5"
+        role="grid"
+        aria-label="The 4 Row Game Grid"
+      >
+        <!-- 16 cells generated dynamically by JS -->
+      </div>
+    </section>
+
+    <!-- Die & Roll Controls Footer -->
+    <footer class="flex-shrink-0 px-4 sm:px-6 pb-4 sm:pb-5 pt-2 flex items-center justify-center gap-4 sm:gap-6 border-t border-slate-100 bg-slate-50/40">
+      <!-- Virtual Pip Die + Sides Popover -->
+      <div id="die-container" class="relative flex-shrink-0" aria-live="polite" aria-label="Virtual die showing 1">
+        <button
+          id="die-button"
+          type="button"
+          class="group relative focus:outline-none cursor-pointer disabled:cursor-default"
+          aria-haspopup="true"
+          aria-expanded="false"
+          aria-controls="die-menu"
+          title="Click to change dice sides (before first roll)"
+        >
+          <div id="die-face" class="die-face group-hover:border-indigo-300 group-disabled:group-hover:border-slate-200">
+            <span class="pip" data-pip="0"></span>
+            <span class="pip" data-pip="1"></span>
+            <span class="pip" data-pip="2"></span>
+            <span class="pip" data-pip="3"></span>
+            <span class="pip" data-pip="4"></span>
+            <span class="pip" data-pip="5"></span>
+            <span class="pip" data-pip="6"></span>
+            <span class="pip" data-pip="7"></span>
+            <span class="pip" data-pip="8"></span>
+            <span id="die-number" class="die-number hidden">1</span>
+          </div>
+        </button>
+
+        <!-- Die Sides Dropdown Menu (Only available before first roll) -->
+        <div
+          id="die-menu"
+          class="hidden absolute left-1/2 -translate-x-1/2 bottom-full mb-3 w-32 bg-white rounded-2xl shadow-xl border border-slate-200 p-3 z-30 text-left"
+        >
+          <label for="dice-sides-select" class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+            Sides
+          </label>
+          <select
+            id="dice-sides-select"
+            class="w-full px-2.5 py-2 rounded-xl text-sm font-bold text-slate-700 bg-slate-50 border border-slate-200 hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-400 cursor-pointer"
+            aria-label="Number of sides on the dice"
+          >
+            <option value="6" selected>6</option>
+            <option value="9">9</option>
+            <option value="12">12</option>
+            <option value="18">18</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Roll Action Button -->
+      <div class="flex flex-col items-center sm:items-start gap-2">
+        <button
+          id="btn-roll"
+          type="button"
+          class="w-44 px-5 py-3.5 rounded-2xl text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] shadow-lg shadow-indigo-200 transition-all duration-150 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed disabled:shadow-none"
+        >
+          Roll Dice
+        </button>
+        <p id="roll-hint" class="text-[11px] font-medium text-slate-400">
+          Shortcut: Press <kbd class="px-1 py-0.5 bg-slate-100 border border-slate-300 rounded text-slate-600">Space</kbd>
+        </p>
+      </div>
+    </footer>
+  </main>
+
+  <script>
+    /**
+     * The 4 Row Game — Game Logic & UI Controller
+     */
+    (function () {
+      // Pip layouts for a 3x3 grid (indices 0..8)
+      const PIP_MAP = {
+        1: [4],
+        2: [0, 8],
+        3: [0, 4, 8],
+        4: [0, 2, 6, 8],
+        5: [0, 2, 4, 6, 8],
+        6: [0, 2, 3, 5, 6, 8],
+        7: [0, 2, 3, 4, 5, 6, 8],
+        8: [0, 1, 2, 3, 5, 6, 7, 8],
+        9: [0, 1, 2, 3, 4, 5, 6, 7, 8],
+      };
+
+      // All winning lines on a 4x4 board (4 rows, 4 cols, 2 diagonals)
+      const WIN_LINES = [
+        // Rows
+        [0, 1, 2, 3],
+        [4, 5, 6, 7],
+        [8, 9, 10, 11],
+        [12, 13, 14, 15],
+        // Columns
+        [0, 4, 8, 12],
+        [1, 5, 9, 13],
+        [2, 6, 10, 14],
+        [3, 7, 11, 15],
+        // Diagonals
+        [0, 5, 10, 15],
+        [3, 6, 9, 12],
+      ];
+
+      // Available player color themes
+      const COLOR_THEMES = {
+        blue: {
+          label: 'Blue',
+          primary: '#2563eb',
+          dark: '#1d4ed8',
+          soft: '#eff6ff',
+          softHover: '#dbeafe',
+          pulse: 'rgba(37, 99, 235, 0.45)',
+          text: '#1e3a8a',
+          bannerText: '#1d4ed8',
+          bannerBorder: '#bfdbfe',
+          confetti: ['#2563eb', '#60a5fa', '#38bdf8', '#facc15', '#93c5fd'],
+          isRainbow: false,
+        },
+        green: {
+          label: 'Green',
+          primary: '#16a34a',
+          dark: '#15803d',
+          soft: '#f0fdf4',
+          softHover: '#dcfce7',
+          pulse: 'rgba(22, 163, 74, 0.45)',
+          text: '#14532d',
+          bannerText: '#15803d',
+          bannerBorder: '#bbf7d0',
+          confetti: ['#16a34a', '#4ade80', '#10b981', '#facc15', '#86efac'],
+          isRainbow: false,
+        },
+        pink: {
+          label: 'Pink',
+          primary: '#ec4899',
+          dark: '#db2777',
+          soft: '#fdf2f8',
+          softHover: '#fce7f3',
+          pulse: 'rgba(236, 72, 153, 0.45)',
+          text: '#831843',
+          bannerText: '#be185d',
+          bannerBorder: '#fbcfe8',
+          confetti: ['#ec4899', '#f472b6', '#fb7185', '#facc15', '#f9a8d4'],
+          isRainbow: false,
+        },
+        purple: {
+          label: 'Purple',
+          primary: '#9333ea',
+          dark: '#7e22ce',
+          soft: '#faf5ff',
+          softHover: '#f3e8ff',
+          pulse: 'rgba(147, 51, 234, 0.45)',
+          text: '#581c87',
+          bannerText: '#7e22ce',
+          bannerBorder: '#e9d5ff',
+          confetti: ['#9333ea', '#c084fc', '#a855f7', '#facc15', '#d8b4fe'],
+          isRainbow: false,
+        },
+        rainbow: {
+          label: 'Rainbow',
+          primary: 'linear-gradient(135deg, #ef4444, #f59e0b, #10b981, #3b82f6, #8b5cf6, #ec4899)',
+          dark: '#8b5cf6',
+          soft: '#f8fafc',
+          softHover: '#f1f5f9',
+          pulse: 'rgba(139, 92, 246, 0.45)',
+          text: '#0f172a',
+          bannerText: '#6d28d9',
+          bannerBorder: '#c4b5fd',
+          confetti: ['#ef4444', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6', '#ec4899'],
+          isRainbow: true,
+        },
+      };
+
+      const COLOR_KEYS = ['blue', 'green', 'pink', 'purple', 'rainbow'];
+
+      // Player customization state
+      const players = {
+        1: { name: 'Player 1', color: 'blue' },
+        2: { name: 'Player 2', color: 'pink' },
+      };
+
+      // Game State
+      let diceSides = 6; // N (board: 1..N-2, wild: N-1, steal: N)
+      let hasRolled = false;
+      let board = [];
+      let currentPlayer = 1; // 1 | 2
+      let phase = 'ROLL'; // 'ROLL' | 'ROLLING' | 'CLAIM' | 'SKIPPING' | 'GAMEOVER'
+      let rolledValue = null;
+      let winningLine = null;
+      let skipTimeout = null;
+      let scores = { p1: 0, p2: 0, draws: 0 };
+
+      // DOM References
+      const gridEl = document.getElementById('game-grid');
+      const dieFaceEl = document.getElementById('die-face');
+      const dieContainerEl = document.getElementById('die-container');
+      const dieButtonEl = document.getElementById('die-button');
+      const dieMenuEl = document.getElementById('die-menu');
+      const dieNumberEl = document.getElementById('die-number');
+      const pipEls = Array.from(dieFaceEl.querySelectorAll('.pip'));
+      const diceSidesSelect = document.getElementById('dice-sides-select');
+      const ruleRangeEl = document.getElementById('rule-range');
+      const ruleWildEl = document.getElementById('rule-wild');
+      const ruleStealEl = document.getElementById('rule-steal');
+      const btnRoll = document.getElementById('btn-roll');
+      const btnNewGame = document.getElementById('btn-new-game');
+      const btnToggleRules = document.getElementById('btn-toggle-rules');
+      const btnCloseRules = document.getElementById('btn-close-rules');
+      const btnFullscreen = document.getElementById('btn-fullscreen');
+      const iconFsEnter = document.getElementById('icon-fs-enter');
+      const iconFsExit = document.getElementById('icon-fs-exit');
+      const rulesPanel = document.getElementById('rules-panel');
+      const statusBanner = document.getElementById('status-banner');
+      const p1Card = document.getElementById('p1-card');
+      const p2Card = document.getElementById('p2-card');
+      const p1Dot = document.getElementById('p1-dot');
+      const p2Dot = document.getElementById('p2-dot');
+      const p1NameLabel = document.getElementById('p1-name-label');
+      const p2NameLabel = document.getElementById('p2-name-label');
+      const p1Menu = document.getElementById('p1-menu');
+      const p2Menu = document.getElementById('p2-menu');
+      const p1NameInput = document.getElementById('p1-name-input');
+      const p2NameInput = document.getElementById('p2-name-input');
+      const p1ColorOptions = document.getElementById('p1-color-options');
+      const p2ColorOptions = document.getElementById('p2-color-options');
+      const scoreP1El = document.getElementById('score-p1');
+      const scoreP2El = document.getElementById('score-p2');
+      const scoreDrawsEl = document.getElementById('score-draws');
+      const rollHint = document.getElementById('roll-hint');
+
+      function getTheme(playerNum) {
+        return COLOR_THEMES[players[playerNum].color] || COLOR_THEMES.blue;
+      }
+
+      function applyPlayerCssVars() {
+        const root = document.documentElement.style;
+        [1, 2].forEach((p) => {
+          const t = getTheme(p);
+          root.setProperty(`--p${p}-border`, t.isRainbow ? '#8b5cf6' : t.primary);
+          root.setProperty(`--p${p}-soft`, t.soft);
+          root.setProperty(`--p${p}-soft-hover`, t.softHover);
+          root.setProperty(`--p${p}-pulse`, t.pulse);
+          root.setProperty(`--p${p}-text`, t.bannerText);
+        });
+      }
+
+      function renderColorSwatches(playerNum) {
+        const container = playerNum === 1 ? p1ColorOptions : p2ColorOptions;
+        container.innerHTML = '';
+        COLOR_KEYS.forEach((key) => {
+          const theme = COLOR_THEMES[key];
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.title = theme.label;
+          btn.setAttribute('aria-label', `Select ${theme.label}`);
+          const isSelected = players[playerNum].color === key;
+          btn.className = `w-8 h-8 rounded-full border-2 transition-transform cursor-pointer hover:scale-110 ${
+            theme.isRainbow ? 'rainbow-bg' : ''
+          } ${isSelected ? 'border-slate-900 scale-110 ring-2 ring-slate-300' : 'border-white shadow-sm'}`;
+          if (!theme.isRainbow) {
+            btn.style.backgroundColor = theme.primary;
+          }
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            players[playerNum].color = key;
+            applyPlayerCssVars();
+            renderColorSwatches(playerNum);
+            updateControls();
+            renderBoard();
+            refreshCurrentStatusTone();
+          });
+          container.appendChild(btn);
+        });
+      }
+
+      function togglePlayerMenu(playerNum) {
+        const menu = playerNum === 1 ? p1Menu : p2Menu;
+        const otherMenu = playerNum === 1 ? p2Menu : p1Menu;
+        const card = playerNum === 1 ? p1Card : p2Card;
+        const otherCard = playerNum === 1 ? p2Card : p1Card;
+        const isHidden = menu.classList.toggle('hidden');
+        card.setAttribute('aria-expanded', String(!isHidden));
+        otherMenu.classList.add('hidden');
+        otherCard.setAttribute('aria-expanded', 'false');
+      }
+
+      function closeAllMenus() {
+        p1Menu.classList.add('hidden');
+        p2Menu.classList.add('hidden');
+        p1Card.setAttribute('aria-expanded', 'false');
+        p2Card.setAttribute('aria-expanded', 'false');
+        dieMenuEl.classList.add('hidden');
+        dieButtonEl.setAttribute('aria-expanded', 'false');
+      }
+
+      function toggleDieMenu() {
+        if (hasRolled) return;
+        const isHidden = dieMenuEl.classList.toggle('hidden');
+        dieButtonEl.setAttribute('aria-expanded', String(!isHidden));
+        p1Menu.classList.add('hidden');
+        p2Menu.classList.add('hidden');
+        p1Card.setAttribute('aria-expanded', 'false');
+        p2Card.setAttribute('aria-expanded', 'false');
+      }
+
+      // Track last status message tone so color changes refresh the banner
+      let lastStatusTone = 'p1';
+
+      function refreshCurrentStatusTone() {
+        if (lastStatusTone === 'p1' || lastStatusTone === 'p2') {
+          setStatus(statusBanner.textContent, lastStatusTone);
+        }
+      }
+
+      // Confetti Setup
+      const confettiCanvas = document.getElementById('confetti-canvas');
+      const ctx = confettiCanvas.getContext('2d');
+      let confettiParticles = [];
+      let confettiAnimId = null;
+
+      function resizeConfettiCanvas() {
+        confettiCanvas.width = window.innerWidth;
+        confettiCanvas.height = window.innerHeight;
+      }
+      window.addEventListener('resize', resizeConfettiCanvas);
+      resizeConfettiCanvas();
+
+      function launchConfetti(primaryPlayer) {
+        const theme = getTheme(primaryPlayer);
+        const palette = theme.confetti;
+
+        confettiParticles = [];
+        for (let i = 0; i < 90; i++) {
+          confettiParticles.push({
+            x: window.innerWidth / 2 + (Math.random() - 0.5) * 180,
+            y: window.innerHeight * 0.35 + (Math.random() - 0.5) * 80,
+            vx: (Math.random() - 0.5) * 12,
+            vy: Math.random() * -11 - 4,
+            size: Math.random() * 8 + 5,
+            color: palette[Math.floor(Math.random() * palette.length)],
+            rotation: Math.random() * 360,
+            vRot: (Math.random() - 0.5) * 14,
+            gravity: 0.28,
+            alpha: 1,
+          });
+        }
+        if (confettiAnimId) cancelAnimationFrame(confettiAnimId);
+        animateConfetti();
+      }
+
+      function animateConfetti() {
+        ctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+        let activeCount = 0;
+
+        for (const p of confettiParticles) {
+          p.vy += p.gravity;
+          p.x += p.vx;
+          p.y += p.vy;
+          p.rotation += p.vRot;
+          if (p.y > confettiCanvas.height * 0.85) {
+            p.alpha -= 0.025;
+          }
+          if (p.alpha > 0 && p.y < confettiCanvas.height + 40) {
+            activeCount++;
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, p.alpha);
+            ctx.translate(p.x, p.y);
+            ctx.rotate((p.rotation * Math.PI) / 180);
+            ctx.fillStyle = p.color;
+            ctx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2);
+            ctx.restore();
+          }
+        }
+
+        if (activeCount > 0) {
+          confettiAnimId = requestAnimationFrame(animateConfetti);
+        } else {
+          ctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+          confettiAnimId = null;
+        }
+      }
+
+      // Utility: Random integer 1..N for the die
+      function randomDieValue() {
+        return Math.floor(Math.random() * diceSides) + 1;
+      }
+
+      // Utility: Random integer 1..(N-2) for the board cells
+      function randomCellValue() {
+        return Math.floor(Math.random() * (diceSides - 2)) + 1;
+      }
+
+      // Helper: update How to Play rules text to match N
+      function updateRulesText() {
+        ruleRangeEl.textContent = `1–${diceSides - 2}:`;
+        ruleWildEl.textContent = `${diceSides - 1} (Wild):`;
+        ruleStealEl.textContent = `${diceSides} (Steal):`;
+      }
+
+      // Helper: determine if a cell index is a valid target for the current roll
+      function isCellValidTarget(cell) {
+        if (phase !== 'CLAIM' || !cell) return false;
+        const opponent = currentPlayer === 1 ? 2 : 1;
+        if (rolledValue === diceSides - 1) {
+          return cell.owner === null;
+        }
+        if (rolledValue === diceSides) {
+          return cell.owner === opponent;
+        }
+        return cell.owner === null && cell.value === rolledValue;
+      }
+
+      // Update die pips (1–9) or numeric display (>9)
+      function setDieDisplay(value) {
+        if (diceSides <= 9 && PIP_MAP[value]) {
+          dieNumberEl.classList.add('hidden');
+          const activePips = PIP_MAP[value];
+          pipEls.forEach((pip, idx) => {
+            pip.classList.remove('hidden');
+            if (activePips.includes(idx)) {
+              pip.classList.add('visible');
+            } else {
+              pip.classList.remove('visible');
+            }
+          });
+        } else {
+          pipEls.forEach((pip) => {
+            pip.classList.remove('visible');
+            pip.classList.add('hidden');
+          });
+          dieNumberEl.textContent = value;
+          dieNumberEl.classList.remove('hidden');
+        }
+        dieContainerEl.setAttribute('aria-label', `Virtual die showing ${value}`);
+      }
+
+      // Update Status Banner styling & text
+      function setStatus(message, tone = 'p1') {
+        lastStatusTone = tone;
+        statusBanner.textContent = message;
+        statusBanner.className =
+          'w-full rounded-2xl px-4 py-2.5 text-center text-sm font-semibold transition-all duration-200 border ';
+        statusBanner.style.backgroundColor = '';
+        statusBanner.style.color = '';
+        statusBanner.style.borderColor = '';
+
+        if (tone === 'p1' || tone === 'p2') {
+          const p = tone === 'p1' ? 1 : 2;
+          const theme = getTheme(p);
+          statusBanner.style.backgroundColor = theme.soft;
+          statusBanner.style.color = theme.bannerText;
+          statusBanner.style.borderColor = theme.bannerBorder;
+        } else if (tone === 'warn') {
+          statusBanner.className += 'bg-amber-50 text-amber-800 border-amber-200';
+        } else if (tone === 'draw') {
+          statusBanner.className += 'bg-slate-100 text-slate-700 border-slate-300';
+        } else if (tone === 'win') {
+          statusBanner.className += 'bg-emerald-50 text-emerald-800 border-emerald-200';
+        }
+      }
+
+      // Update Active Player Card & Roll Button Theme
+      function updateControls() {
+        const t1 = getTheme(1);
+        const t2 = getTheme(2);
+
+        // Lock/unlock die sides selector based on whether the first roll has happened
+        dieButtonEl.disabled = hasRolled;
+        diceSidesSelect.disabled = hasRolled;
+        dieButtonEl.title = hasRolled
+          ? 'Start a new game to change dice sides'
+          : 'Click to change dice sides (before first roll)';
+        if (hasRolled) {
+          dieMenuEl.classList.add('hidden');
+          dieButtonEl.setAttribute('aria-expanded', 'false');
+        }
+
+        // Update player labels & dots
+        p1NameLabel.textContent = players[1].name;
+        p2NameLabel.textContent = players[2].name;
+
+        p1Dot.className = `w-2.5 h-2.5 rounded-full flex-shrink-0 ${t1.isRainbow ? 'rainbow-bg' : ''}`;
+        p1Dot.style.backgroundColor = t1.isRainbow ? '' : t1.primary;
+        p2Dot.className = `w-2.5 h-2.5 rounded-full flex-shrink-0 ${t2.isRainbow ? 'rainbow-bg' : ''}`;
+        p2Dot.style.backgroundColor = t2.isRainbow ? '' : t2.primary;
+
+        p1NameLabel.style.color = t1.text;
+        scoreP1El.style.color = t1.isRainbow ? t1.dark : t1.primary;
+        p2NameLabel.style.color = t2.text;
+        scoreP2El.style.color = t2.isRainbow ? t2.dark : t2.primary;
+
+        if (currentPlayer === 1) {
+          p1Card.style.borderColor = t1.isRainbow ? '#8b5cf6' : t1.primary;
+          p1Card.style.backgroundColor = t1.soft;
+          p1Card.classList.add('shadow-sm');
+          p2Card.style.borderColor = 'transparent';
+          p2Card.style.backgroundColor = '#ffffff';
+          p2Card.classList.remove('shadow-sm');
+        } else {
+          p2Card.style.borderColor = t2.isRainbow ? '#8b5cf6' : t2.primary;
+          p2Card.style.backgroundColor = t2.soft;
+          p2Card.classList.add('shadow-sm');
+          p1Card.style.borderColor = 'transparent';
+          p1Card.style.backgroundColor = '#ffffff';
+          p1Card.classList.remove('shadow-sm');
+        }
+
+        if (phase === 'GAMEOVER') {
+          btnRoll.textContent = 'Play Again';
+          btnRoll.disabled = false;
+          btnRoll.style.background = '';
+          btnRoll.className =
+            'w-44 px-5 py-3.5 rounded-2xl text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] shadow-lg shadow-emerald-200 transition-all duration-150 cursor-pointer';
+          rollHint.innerHTML = 'Press <kbd class="px-1 py-0.5 bg-slate-100 border border-slate-300 rounded text-slate-600">Space</kbd> for a new game';
+          return;
+        }
+
+        const activeTheme = getTheme(currentPlayer);
+        btnRoll.textContent = 'Roll Dice';
+        btnRoll.disabled = phase !== 'ROLL';
+        btnRoll.style.background = activeTheme.primary;
+        btnRoll.className =
+          'w-44 px-5 py-3.5 rounded-2xl text-sm font-bold text-white hover:brightness-110 active:scale-[0.98] shadow-lg transition-all duration-150 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed disabled:shadow-none';
+        rollHint.innerHTML = 'Shortcut: Press <kbd class="px-1 py-0.5 bg-slate-100 border border-slate-300 rounded text-slate-600">Space</kbd>';
+      }
+
+      // Render 4x4 Grid
+      function renderBoard() {
+        gridEl.innerHTML = '';
+        board.forEach((cell, idx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.setAttribute('role', 'gridcell');
+          btn.dataset.index = idx;
+
+          const isWinning = winningLine && winningLine.includes(idx);
+          const isValidTarget = isCellValidTarget(cell);
+          const isStealTarget = isValidTarget && rolledValue === diceSides;
+
+          let classes =
+            'aspect-square rounded-2xl text-2xl sm:text-3xl font-extrabold border-2 flex items-center justify-center select-none transition-all duration-150 relative ';
+
+          if (cell.owner === 1 || cell.owner === 2) {
+            const ownerTheme = getTheme(cell.owner);
+            classes += 'text-white shadow-md ';
+            if (ownerTheme.isRainbow) {
+              classes += 'rainbow-bg ';
+            } else {
+              btn.style.backgroundColor = ownerTheme.primary;
+              btn.style.borderColor = ownerTheme.dark;
+            }
+            if (isStealTarget) {
+              classes += 'cell-stealable ';
+            } else {
+              classes += 'cell-claimed ';
+              if (phase === 'CLAIM') classes += 'opacity-55 ';
+            }
+          } else if (isValidTarget) {
+            classes +=
+              currentPlayer === 1
+                ? 'cell-selectable-p1 '
+                : 'cell-selectable-p2 ';
+          } else {
+            classes +=
+              'bg-slate-50 border-slate-200 text-slate-700 cursor-default ';
+            if (phase === 'CLAIM') {
+              classes += 'opacity-45 ';
+            }
+          }
+
+          if (isWinning) {
+            classes += 'cell-winner ';
+          }
+
+          btn.className = classes;
+          btn.textContent = cell.value;
+
+          if (isStealTarget) {
+            const badge = document.createElement('span');
+            badge.className = 'steal-badge';
+            badge.textContent = '⇄';
+            badge.setAttribute('aria-hidden', 'true');
+            btn.appendChild(badge);
+          }
+
+          if (isValidTarget) {
+            const actionLabel = isStealTarget ? 'Steal' : 'Claim';
+            btn.setAttribute(
+              'aria-label',
+              `${actionLabel} cell ${idx + 1} with value ${cell.value}`
+            );
+            btn.addEventListener('click', () => handleCellClick(idx));
+          } else {
+            btn.disabled = true;
+          }
+
+          gridEl.appendChild(btn);
+        });
+      }
+
+      // Check for a winning line
+      function findWinningLine(player) {
+        for (const line of WIN_LINES) {
+          if (line.every((idx) => board[idx].owner === player)) {
+            return line;
+          }
+        }
+        return null;
+      }
+
+      // Handle Roll Dice action
+      function rollDice() {
+        if (phase === 'GAMEOVER') {
+          initGame();
+          return;
+        }
+        if (phase !== 'ROLL') return;
+
+        hasRolled = true;
+        closeAllMenus();
+        phase = 'ROLLING';
+        rolledValue = null;
+        updateControls();
+        renderBoard();
+
+        // Trigger CSS shake animation
+        dieFaceEl.classList.remove('die-rolling');
+        void dieFaceEl.offsetWidth; // Force reflow to restart animation
+        dieFaceEl.classList.add('die-rolling');
+
+        setStatus(`${players[currentPlayer].name} is rolling...`, currentPlayer === 1 ? 'p1' : 'p2');
+
+        // Cycle random faces rapidly during the roll animation
+        let ticks = 0;
+        const maxTicks = 8;
+        const interval = setInterval(() => {
+          setDieDisplay(randomDieValue());
+          ticks++;
+          if (ticks >= maxTicks) {
+            clearInterval(interval);
+            finishRoll();
+          }
+        }, 70);
+      }
+
+      function finishRoll() {
+        const result = randomDieValue();
+        rolledValue = result;
+        setDieDisplay(result);
+
+        const opponent = currentPlayer === 1 ? 2 : 1;
+        const wildVal = diceSides - 1;
+        const stealVal = diceSides;
+
+        if (result === wildVal) {
+          // Wild: any unclaimed cell
+          const available = board.filter((cell) => cell.owner === null);
+          if (available.length === 0) {
+            phase = 'SKIPPING';
+            setStatus('No unclaimed cells left for Wild! Turn skipped.', 'warn');
+            updateControls();
+            renderBoard();
+            skipTimeout = setTimeout(() => switchTurn(), 1500);
+          } else {
+            phase = 'CLAIM';
+            setStatus(
+              `Rolled a ${wildVal}! Wild — pick any unclaimed cell.`,
+              currentPlayer === 1 ? 'p1' : 'p2'
+            );
+            updateControls();
+            renderBoard();
+          }
+          return;
+        }
+
+        if (result === stealVal) {
+          // Steal: switch any opponent-owned cell
+          const stealable = board.filter((cell) => cell.owner === opponent);
+          if (stealable.length === 0) {
+            phase = 'SKIPPING';
+            setStatus('No opponent cells to steal! Turn skipped.', 'warn');
+            updateControls();
+            renderBoard();
+            skipTimeout = setTimeout(() => switchTurn(), 1500);
+          } else {
+            phase = 'CLAIM';
+            setStatus(
+              `Rolled a ${stealVal}! Steal — switch an opponent's cell to yours.`,
+              'warn'
+            );
+            updateControls();
+            renderBoard();
+          }
+          return;
+        }
+
+        // Standard roll (1..N-2): match unclaimed cells with that value
+        const matchingCells = board.filter(
+          (cell) => cell.owner === null && cell.value === result
+        );
+
+        if (matchingCells.length === 0) {
+          phase = 'SKIPPING';
+          setStatus(`No ${result}s left! Turn skipped.`, 'warn');
+          updateControls();
+          renderBoard();
+
+          skipTimeout = setTimeout(() => {
+            switchTurn();
+          }, 1500);
+        } else {
+          phase = 'CLAIM';
+          const plural = matchingCells.length === 1 ? 'cell' : 'cells';
+          setStatus(
+            `${players[currentPlayer].name} rolled a ${result}! Pick ${matchingCells.length} matching ${plural}.`,
+            currentPlayer === 1 ? 'p1' : 'p2'
+          );
+          updateControls();
+          renderBoard();
+        }
+      }
+
+      // Handle clicking a valid cell to claim or steal it
+      function handleCellClick(index) {
+        const cell = board[index];
+        if (!isCellValidTarget(cell)) return;
+
+        cell.owner = currentPlayer;
+
+        // Check win condition
+        const winLine = findWinningLine(currentPlayer);
+        if (winLine) {
+          winningLine = winLine;
+          phase = 'GAMEOVER';
+          if (currentPlayer === 1) {
+            scores.p1++;
+            scoreP1El.textContent = scores.p1;
+          } else {
+            scores.p2++;
+            scoreP2El.textContent = scores.p2;
+          }
+          setStatus(`🎉 ${players[currentPlayer].name} wins with 4 in a row!`, 'win');
+          updateControls();
+          renderBoard();
+          launchConfetti(currentPlayer);
+          return;
+        }
+
+        // Check draw condition
+        const allClaimed = board.every((c) => c.owner !== null);
+        if (allClaimed) {
+          phase = 'GAMEOVER';
+          scores.draws++;
+          scoreDrawsEl.textContent = scores.draws;
+          setStatus("It's a draw! All 16 cells are claimed.", 'draw');
+          updateControls();
+          renderBoard();
+          return;
+        }
+
+        // Next player's turn
+        switchTurn();
+      }
+
+      function switchTurn() {
+        currentPlayer = currentPlayer === 1 ? 2 : 1;
+        rolledValue = null;
+        phase = 'ROLL';
+        setStatus(
+          `${players[currentPlayer].name}'s turn — press Space or click Roll Dice!`,
+          currentPlayer === 1 ? 'p1' : 'p2'
+        );
+        updateControls();
+        renderBoard();
+      }
+
+      // Initialize / Reset Game
+      function initGame() {
+        if (skipTimeout) {
+          clearTimeout(skipTimeout);
+          skipTimeout = null;
+        }
+        board = Array.from({ length: 16 }, () => ({
+          value: randomCellValue(),
+          owner: null,
+        }));
+        currentPlayer = 1;
+        hasRolled = false;
+        phase = 'ROLL';
+        rolledValue = null;
+        winningLine = null;
+        setDieDisplay(1);
+        setStatus(
+          `${players[1].name}'s turn — press Space or click Roll Dice!`,
+          'p1'
+        );
+        updateControls();
+        renderBoard();
+      }
+
+      // Event Listeners
+      btnRoll.addEventListener('click', rollDice);
+      btnNewGame.addEventListener('click', initGame);
+
+      // Fullscreen toggle
+      function toggleFullscreen() {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen?.().catch(() => {});
+        } else {
+          document.exitFullscreen?.().catch(() => {});
+        }
+      }
+
+      btnFullscreen.addEventListener('click', toggleFullscreen);
+      document.addEventListener('fullscreenchange', () => {
+        const isFs = Boolean(document.fullscreenElement);
+        iconFsEnter.classList.toggle('hidden', isFs);
+        iconFsExit.classList.toggle('hidden', !isFs);
+        btnFullscreen.title = isFs ? 'Exit Full Screen' : 'Toggle Full Screen';
+        btnFullscreen.setAttribute('aria-label', isFs ? 'Exit Full Screen' : 'Toggle Full Screen');
+      });
+
+      dieButtonEl.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleDieMenu();
+      });
+      dieMenuEl.addEventListener('click', (e) => e.stopPropagation());
+
+      diceSidesSelect.addEventListener('change', () => {
+        if (hasRolled) return;
+        diceSides = parseInt(diceSidesSelect.value, 10) || 6;
+        closeAllMenus();
+        updateRulesText();
+        initGame();
+      });
+
+      btnToggleRules.addEventListener('click', () => {
+        const isHidden = rulesPanel.classList.toggle('hidden');
+        btnToggleRules.setAttribute('aria-expanded', String(!isHidden));
+      });
+
+      btnCloseRules.addEventListener('click', () => {
+        rulesPanel.classList.add('hidden');
+        btnToggleRules.setAttribute('aria-expanded', 'false');
+      });
+
+      // Player tile customization dropdown listeners
+      p1Card.addEventListener('click', (e) => {
+        e.stopPropagation();
+        togglePlayerMenu(1);
+      });
+      p2Card.addEventListener('click', (e) => {
+        e.stopPropagation();
+        togglePlayerMenu(2);
+      });
+      p1Menu.addEventListener('click', (e) => e.stopPropagation());
+      p2Menu.addEventListener('click', (e) => e.stopPropagation());
+      document.addEventListener('click', closeAllMenus);
+
+      p1NameInput.addEventListener('input', () => {
+        players[1].name = p1NameInput.value.trim() || 'Player 1';
+        updateControls();
+        if (phase === 'ROLL' && currentPlayer === 1) {
+          setStatus(`${players[1].name}'s turn — press Space or click Roll Dice!`, 'p1');
+        }
+      });
+      p2NameInput.addEventListener('input', () => {
+        players[2].name = p2NameInput.value.trim() || 'Player 2';
+        updateControls();
+        if (phase === 'ROLL' && currentPlayer === 2) {
+          setStatus(`${players[2].name}'s turn — press Space or click Roll Dice!`, 'p2');
+        }
+      });
+
+      // Spacebar to roll (prevents page scrolling)
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space' || e.key === ' ') {
+          // Don't hijack space if focused on the rules toggle or new game button
+          const tag = document.activeElement?.tagName;
+          if (
+            document.activeElement === btnToggleRules ||
+            document.activeElement === btnNewGame
+          ) {
+            return;
+          }
+          if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+          e.preventDefault();
+          rollDice();
+        }
+      });
+
+      // Start the first game on load
+      applyPlayerCssVars();
+      renderColorSwatches(1);
+      renderColorSwatches(2);
+      updateRulesText();
+      initGame();
+    })();
+  </script>
+</body>
+</html>
