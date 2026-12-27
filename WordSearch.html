@@ -1,0 +1,1114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#f5d0fe" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <title>Word Search — Zoe's Game Arcade</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Kid-friendly Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet" />
+  <!-- Shared Arcade Styles -->
+  <link rel="stylesheet" href="styles.css" />
+
+  <style>
+    body {
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* Adaptive Word Search Stage:
+       - Portrait / narrower screens (iPhone, iPad portrait): stack vertically,
+         giving the square grid a large share of viewport width/height and
+         keeping the word bank compact below.
+       - Wide landscape screens (laptops, desktops, iPad landscape): side-by-side
+         with a height-driven square grid so it fills vertical space cleanly. */
+    .ws-stage {
+      flex: 1 1 auto;
+      min-height: 0;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.6rem;
+      overflow: hidden;
+    }
+
+    .ws-grid-card {
+      flex: 1 1 auto;
+      min-height: 0;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0.5rem;
+    }
+
+    #grid-container {
+      touch-action: none;
+      -webkit-touch-callout: none;
+      aspect-ratio: 1 / 1;
+      /* Fit within both the card's height and width without clipping */
+      width: min(94vw, 64dvh);
+      height: min(94vw, 64dvh);
+      max-width: 100%;
+      max-height: 100%;
+    }
+
+    .ws-words-card {
+      flex: 0 0 auto;
+      width: 100%;
+      max-height: 24dvh;
+      padding: 0.65rem 0.85rem;
+      display: flex;
+      flex-direction: column;
+    }
+
+    @media (orientation: landscape) and (min-width: 820px) {
+      .ws-stage {
+        flex-direction: row;
+        align-items: stretch;
+        gap: 0.9rem;
+      }
+
+      .ws-grid-card {
+        flex: 1 1 auto;
+        width: auto;
+        height: 100%;
+        padding: 0.75rem;
+      }
+
+      #grid-container {
+        width: min(76dvh, 72vw);
+        height: min(76dvh, 72vw);
+      }
+
+      .ws-words-card {
+        flex: 0 0 clamp(220px, 26vw, 340px);
+        width: auto;
+        height: 100%;
+        max-height: 100%;
+        padding: 0.9rem 1rem;
+      }
+    }
+
+    .letter-cell {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-display);
+      font-weight: 700;
+      color: #1e293b;
+      position: relative;
+      z-index: 10;
+      transition: transform 0.12s ease, color 0.12s ease;
+      line-height: 1;
+    }
+
+    .letter-cell.selected-start {
+      transform: scale(1.18);
+      color: #0f172a;
+    }
+
+    @keyframes hintPulse {
+      0%, 100% {
+        transform: scale(1);
+        box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.85);
+        background-color: rgba(254, 240, 138, 0.9);
+      }
+      50% {
+        transform: scale(1.22);
+        box-shadow: 0 0 0 10px rgba(245, 158, 11, 0);
+        background-color: rgba(253, 224, 71, 1);
+      }
+    }
+
+    .hint-active {
+      animation: hintPulse 0.9s ease-in-out 3;
+      border-radius: 9999px;
+      z-index: 20 !important;
+    }
+
+    .word-item {
+      transition: all 0.25s ease;
+    }
+    .word-item.found {
+      text-decoration: line-through;
+      opacity: 0.68;
+      transform: scale(0.97);
+    }
+
+    select.custom-select {
+      appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%23475569' stroke-width='2.5'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M19 9l-7 7-7-7'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 0.9rem center;
+      background-size: 1.15rem;
+    }
+  </style>
+</head>
+<body class="h-[100dvh] w-screen flex flex-col items-center justify-center p-2 sm:p-3.5 overflow-hidden">
+
+  <!-- Confetti Canvas for Victory -->
+  <canvas id="confetti-canvas" class="fixed inset-0 pointer-events-none z-50 w-full h-full hidden"></canvas>
+
+  <!-- ==================== START MENU SCREEN ==================== -->
+  <main id="menu-screen" class="arcade-card w-full max-w-md p-5 sm:p-7 animate-pop relative">
+    <div class="absolute top-4 left-4">
+      <a href="index.html" class="btn-home" title="Back to Home" aria-label="Back to Home">
+        <span>←</span><span>Home</span>
+      </a>
+    </div>
+
+    <div class="text-center mb-5 mt-4">
+      <div class="flex items-center justify-center mb-3">
+        <div class="w-20 h-20 sm:w-24 sm:h-24 rounded-3xl bg-gradient-to-br from-pink-400 via-rose-400 to-purple-500 flex items-center justify-center shadow-lg shadow-pink-200/80 border-4 border-white">
+          <svg class="w-10 h-10 sm:w-12 sm:h-12 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+          </svg>
+        </div>
+      </div>
+      <h1 class="text-3xl sm:text-4xl font-bold text-slate-800 tracking-tight">Word Search</h1>
+      <p class="text-pink-600/80 font-semibold mt-1 text-sm sm:text-base">Find all the hidden words! ✨</p>
+    </div>
+
+    <div class="space-y-4">
+      <div>
+        <label for="color-select" class="block text-sm font-bold text-slate-700 mb-1.5 ml-1">
+          Highlighter Color
+        </label>
+        <div class="relative flex items-center">
+          <span id="color-swatch" class="absolute left-3.5 w-5 h-5 rounded-full border border-black/15 shadow-sm pointer-events-none"></span>
+          <select id="color-select" class="custom-select w-full pl-11 pr-10 py-3 rounded-2xl bg-pink-50/50 border-2 border-pink-200 text-slate-800 font-bold text-base focus:outline-none focus:border-pink-400 focus:ring-4 focus:ring-pink-100 transition cursor-pointer">
+            <option value="rainbow" selected>Rainbow</option>
+            <option value="red">Red</option>
+            <option value="orange">Orange</option>
+            <option value="yellow">Yellow</option>
+            <option value="green">Green</option>
+            <option value="blue">Blue</option>
+            <option value="purple">Purple</option>
+            <option value="pink">Pink</option>
+          </select>
+        </div>
+      </div>
+
+      <div>
+        <label for="size-select" class="block text-sm font-bold text-slate-700 mb-1.5 ml-1">
+          Grid Size
+        </label>
+        <select id="size-select" class="custom-select w-full px-4 py-3 rounded-2xl bg-pink-50/50 border-2 border-pink-200 text-slate-800 font-bold text-base focus:outline-none focus:border-pink-400 focus:ring-4 focus:ring-pink-100 transition cursor-pointer">
+          <option value="8">8 × 8 (Easy)</option>
+          <option value="10" selected>10 × 10 (Medium)</option>
+          <option value="12">12 × 12 (Challenging)</option>
+          <option value="15">15 × 15 (Big)</option>
+          <option value="20">20 × 20 (Super Size)</option>
+        </select>
+        <p id="word-count-preview" class="text-xs sm:text-sm font-bold text-pink-600 mt-1.5 ml-1 flex items-center gap-1.5">
+          <span>💖</span> <span>8 hidden words to find!</span>
+        </p>
+      </div>
+
+      <button id="start-btn" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-pink-500 via-rose-400 to-purple-500 hover:from-pink-400 hover:to-purple-400 active:scale-[0.98] text-white font-display font-bold text-xl shadow-lg shadow-pink-200 transition cursor-pointer mt-1">
+        Start Game!
+      </button>
+    </div>
+  </main>
+
+  <!-- ==================== GAMEPLAY SCREEN (Scroll-free 100dvh) ==================== -->
+  <section id="game-screen" class="hidden w-full max-w-[1400px] h-full flex-col gap-2 min-h-0">
+    <!-- Top Header Bar -->
+    <header class="flex-shrink-0 w-full bg-white/90 backdrop-blur-md rounded-2xl shadow-md border-2 border-white px-2.5 py-2 sm:px-4 sm:py-2.5 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-1.5 sm:gap-2.5">
+        <a href="index.html" class="btn-home" title="Back to Home" aria-label="Back to Home">
+          <span>←</span><span class="hidden sm:inline">Home</span>
+        </a>
+        <button id="menu-btn" class="px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 font-bold text-xs sm:text-sm transition flex items-center gap-1 cursor-pointer" title="Settings Menu">
+          <span>⚙️</span><span class="hidden sm:inline">Settings</span>
+        </button>
+        <div class="px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-xl bg-pink-50 border border-pink-200 text-pink-800 font-display font-bold text-xs sm:text-base flex items-center gap-1">
+          <span>Found:</span>
+          <span id="found-count">0 / 8</span>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 sm:gap-2">
+        <button id="hint-btn" class="px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl bg-amber-100 hover:bg-amber-200 active:scale-95 text-amber-800 font-bold text-xs sm:text-sm transition flex items-center gap-1 cursor-pointer" title="Show a Hint">
+          <span>💡</span><span>Hint</span>
+        </button>
+        <button id="mute-btn" class="px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl bg-pink-50 hover:bg-pink-100 active:scale-95 text-pink-700 font-bold text-xs sm:text-sm transition flex items-center justify-center cursor-pointer" title="Toggle Sound" aria-label="Toggle Sound">
+          <span id="mute-icon">🔊</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Adaptive Play Area -->
+    <div class="ws-stage">
+      <!-- Grid Card -->
+      <div class="arcade-card ws-grid-card">
+        <div id="grid-container" class="relative select-none">
+          <svg id="highlight-svg" class="absolute inset-0 w-full h-full pointer-events-none z-0" xmlns="http://www.w3.org/2000/svg">
+            <defs id="highlight-defs">
+              <linearGradient id="rainbow-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#f43f5e" stop-opacity="0.58" />
+                <stop offset="20%" stop-color="#f97316" stop-opacity="0.58" />
+                <stop offset="40%" stop-color="#facc15" stop-opacity="0.62" />
+                <stop offset="60%" stop-color="#22c55e" stop-opacity="0.58" />
+                <stop offset="80%" stop-color="#3b82f6" stop-opacity="0.58" />
+                <stop offset="100%" stop-color="#a855f7" stop-opacity="0.58" />
+              </linearGradient>
+            </defs>
+            <g id="found-highlights-layer"></g>
+            <g id="active-highlight-layer"></g>
+          </svg>
+          <div id="letter-grid" class="relative w-full h-full grid z-10"></div>
+          <canvas id="glitter-canvas" class="absolute inset-0 w-full h-full pointer-events-none z-20"></canvas>
+        </div>
+      </div>
+
+      <!-- Word Bank Card -->
+      <aside class="arcade-card ws-words-card">
+        <div class="flex items-center justify-between mb-2 flex-shrink-0">
+          <h2 class="font-display font-bold text-sm sm:text-lg text-slate-800">Words to Find</h2>
+          <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-pink-100 text-pink-700" id="direction-tip">Drag or Tap</span>
+        </div>
+        <ul id="word-list" class="flex flex-wrap lg:grid lg:grid-cols-2 gap-1.5 sm:gap-2 overflow-hidden content-start"></ul>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ==================== VICTORY MODAL ==================== -->
+  <div id="victory-modal" class="hidden fixed inset-0 z-40 flex items-center justify-center bg-purple-900/35 backdrop-blur-sm p-4">
+    <div class="w-full max-w-sm bg-white rounded-3xl shadow-2xl border-4 border-pink-200 p-6 sm:p-8 text-center animate-pop">
+      <div class="text-6xl mb-3">💖</div>
+      <h2 class="font-display text-3xl font-bold text-slate-800 mb-2">Awesome Job!</h2>
+      <p id="victory-message" class="text-slate-600 font-bold text-base mb-6">
+        You found all the hidden words!
+      </p>
+      <div class="flex flex-col gap-3">
+        <button id="play-again-btn" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-pink-500 to-purple-500 hover:from-pink-400 hover:to-purple-400 active:scale-95 text-white font-display font-bold text-lg shadow-lg shadow-pink-200 transition cursor-pointer">
+          Play Again
+        </button>
+        <button id="change-settings-btn" class="w-full py-3 rounded-2xl bg-pink-50 hover:bg-pink-100 active:scale-95 text-pink-700 font-bold text-base transition cursor-pointer">
+          Change Settings
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ============================================================
+    // 1. CONFIGURATION & EARLY READER WORD BANK (unchanged)
+    // ============================================================
+    const COLOR_PALETTE = {
+      red:    { hex: '#f43f5e', rgba: 'rgba(244, 63, 94, 0.45)',  badge: 'bg-rose-100 text-rose-800 border-rose-200' },
+      orange: { hex: '#f97316', rgba: 'rgba(249, 115, 22, 0.45)', badge: 'bg-orange-100 text-orange-800 border-orange-200' },
+      yellow: { hex: '#eab308', rgba: 'rgba(250, 204, 21, 0.55)', badge: 'bg-yellow-100 text-yellow-800 border-yellow-300' },
+      green:  { hex: '#22c55e', rgba: 'rgba(34, 197, 94, 0.45)',  badge: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
+      blue:   { hex: '#3b82f6', rgba: 'rgba(59, 130, 246, 0.45)', badge: 'bg-blue-100 text-blue-800 border-blue-200' },
+      purple: { hex: '#a855f7', rgba: 'rgba(168, 85, 247, 0.45)', badge: 'bg-purple-100 text-purple-800 border-purple-200' },
+      pink:   { hex: '#ec4899', rgba: 'rgba(236, 72, 153, 0.45)', badge: 'bg-pink-100 text-pink-800 border-pink-200' },
+      rainbow:{ hex: 'linear-gradient(135deg,#f43f5e,#f97316,#facc15,#22c55e,#3b82f6,#a855f7)', rgba: 'url(#rainbow-grad)', badge: 'bg-gradient-to-r from-rose-100 via-yellow-100 to-sky-100 text-slate-800 border-slate-200' }
+    };
+
+    const RAINBOW_CYCLE = [
+      COLOR_PALETTE.red,
+      COLOR_PALETTE.orange,
+      COLOR_PALETTE.yellow,
+      COLOR_PALETTE.green,
+      COLOR_PALETTE.blue,
+      COLOR_PALETTE.purple,
+      COLOR_PALETTE.pink
+    ];
+
+    const WORD_COUNT_BY_SIZE = {
+      8: 6,
+      10: 8,
+      12: 10,
+      15: 13,
+      20: 18
+    };
+
+    const EARLY_READER_WORDS = [
+      'CAT', 'DOG', 'SUN', 'HAT', 'RED', 'BIG', 'RUN', 'FUN', 'CUP', 'BUG',
+      'PIG', 'FOX', 'MAP', 'PEN', 'BED', 'BUS', 'CAR', 'JAM', 'TOY', 'SKY',
+      'NUT', 'BEE', 'ANT', 'OWL', 'BAT', 'CUB', 'HEN', 'LOG', 'MUD', 'TOP',
+      'BOX', 'CUP', 'DOT', 'EGG', 'FAN', 'GUM', 'HUG', 'ICE', 'JAR', 'KEY',
+      'TREE', 'STAR', 'FISH', 'BIRD', 'FROG', 'BOOK', 'PLAY', 'JUMP', 'MOON',
+      'CAKE', 'DUCK', 'BEAR', 'SHIP', 'BOAT', 'RAIN', 'SNOW', 'LEAF', 'FROG',
+      'MILK', 'SOUP', 'PEAR', 'PLUM', 'CORN', 'BLUE', 'PINK', 'GOLD', 'LAMP',
+      'DESK', 'DOOR', 'BELL', 'BALL', 'DOLL', 'KITE', 'DRUM', 'GIFT', 'SOCK',
+      'SHOE', 'COAT', 'NOSE', 'HAND', 'FOOT', 'SMILE', 'HAPPY', 'APPLE', 'GRAPE',
+      'MANGO', 'BREAD', 'WATER', 'GRASS', 'CLOUD', 'BEACH', 'PLANT', 'TIGER',
+      'ZEBRA', 'HORSE', 'SHEEP', 'WHALE', 'SHARK', 'SNAIL', 'HEART', 'MUSIC',
+      'DANCE', 'TRAIN', 'PLANE', 'HOUSE', 'CHAIR', 'TABLE', 'SPOON', 'LIGHT'
+    ];
+
+    const DIRECTIONS = [
+      { dr: 0, dc: 1 },
+      { dr: 1, dc: 0 },
+      { dr: 1, dc: 1 }
+    ];
+
+    let gridSize = 10;
+    let selectedColor = 'rainbow';
+    let grid = [];
+    let placedWords = [];
+    let rainbowIndex = 0;
+    let isMuted = false;
+
+    let isDragging = false;
+    let dragStartCell = null;
+    let currentLineCells = [];
+    let tapStartCell = null;
+
+    let audioCtx = null;
+
+    const menuScreen = document.getElementById('menu-screen');
+    const gameScreen = document.getElementById('game-screen');
+    const victoryModal = document.getElementById('victory-modal');
+    const colorSelect = document.getElementById('color-select');
+    const colorSwatch = document.getElementById('color-swatch');
+    const sizeSelect = document.getElementById('size-select');
+    const wordCountPreview = document.getElementById('word-count-preview');
+    const startBtn = document.getElementById('start-btn');
+    const menuBtn = document.getElementById('menu-btn');
+    const hintBtn = document.getElementById('hint-btn');
+    const muteBtn = document.getElementById('mute-btn');
+    const muteIcon = document.getElementById('mute-icon');
+    const foundCountEl = document.getElementById('found-count');
+    const gridContainer = document.getElementById('grid-container');
+    const letterGridEl = document.getElementById('letter-grid');
+    const highlightSvg = document.getElementById('highlight-svg');
+    const highlightDefs = document.getElementById('highlight-defs');
+    const foundLayer = document.getElementById('found-highlights-layer');
+    const activeLayer = document.getElementById('active-highlight-layer');
+    const glitterCanvas = document.getElementById('glitter-canvas');
+    const wordListEl = document.getElementById('word-list');
+    const playAgainBtn = document.getElementById('play-again-btn');
+    const changeSettingsBtn = document.getElementById('change-settings-btn');
+    const victoryMessage = document.getElementById('victory-message');
+    const confettiCanvas = document.getElementById('confetti-canvas');
+
+    function ensureAudio() {
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (AudioContext) audioCtx = new AudioContext();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+    }
+
+    function playChime() {
+      if (isMuted) return;
+      ensureAudio();
+      if (!audioCtx) return;
+
+      const now = audioCtx.currentTime;
+      const notes = [523.25, 659.25, 783.99];
+      notes.forEach((freq, i) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + i * 0.08);
+        gain.gain.setValueAtTime(0.001, now + i * 0.08);
+        gain.gain.exponentialRampToValueAtTime(0.14, now + i * 0.08 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.32);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now + i * 0.08);
+        osc.stop(now + i * 0.08 + 0.35);
+      });
+    }
+
+    function playVictoryFanfare() {
+      if (isMuted) return;
+      ensureAudio();
+      if (!audioCtx) return;
+
+      const now = audioCtx.currentTime;
+      const melody = [523.25, 659.25, 783.99, 1046.5];
+      melody.forEach((freq, i) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        const t = now + i * 0.13;
+        osc.frequency.setValueAtTime(freq, t);
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.exponentialRampToValueAtTime(0.18, t + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(t);
+        osc.stop(t + 0.6);
+      });
+    }
+
+    function updateColorSwatch() {
+      const val = colorSelect.value;
+      colorSwatch.style.background = COLOR_PALETTE[val].hex;
+    }
+
+    function updateWordCountPreview() {
+      const size = parseInt(sizeSelect.value, 10);
+      const count = WORD_COUNT_BY_SIZE[size] || 6;
+      wordCountPreview.innerHTML = `<span>💖</span> <span>${count} hidden words to find!</span>`;
+    }
+
+    colorSelect.addEventListener('change', updateColorSwatch);
+    sizeSelect.addEventListener('change', updateWordCountPreview);
+
+    startBtn.addEventListener('click', () => {
+      ensureAudio();
+      selectedColor = colorSelect.value;
+      gridSize = parseInt(sizeSelect.value, 10);
+      startGame();
+    });
+
+    menuBtn.addEventListener('click', () => {
+      victoryModal.classList.add('hidden');
+      stopConfetti();
+      gameScreen.classList.add('hidden');
+      gameScreen.classList.remove('flex');
+      menuScreen.classList.remove('hidden');
+    });
+
+    playAgainBtn.addEventListener('click', () => {
+      victoryModal.classList.add('hidden');
+      stopConfetti();
+      startGame();
+    });
+
+    changeSettingsBtn.addEventListener('click', () => {
+      victoryModal.classList.add('hidden');
+      stopConfetti();
+      gameScreen.classList.add('hidden');
+      gameScreen.classList.remove('flex');
+      menuScreen.classList.remove('hidden');
+    });
+
+    muteBtn.addEventListener('click', () => {
+      isMuted = !isMuted;
+      muteIcon.textContent = isMuted ? '🔇' : '🔊';
+    });
+
+    hintBtn.addEventListener('click', showHint);
+
+    updateColorSwatch();
+    updateWordCountPreview();
+
+    function shuffleArray(arr) {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    function generatePuzzle(size) {
+      const targetCount = WORD_COUNT_BY_SIZE[size] || 6;
+      const uniqueWords = [...new Set(EARLY_READER_WORDS)].filter(w => w.length <= size);
+      const candidates = shuffleArray(uniqueWords);
+
+      grid = Array.from({ length: size }, () => Array(size).fill(''));
+      placedWords = [];
+
+      for (const word of candidates) {
+        if (placedWords.length >= targetCount) break;
+        const placement = tryPlaceWord(word, size);
+        if (placement) {
+          placedWords.push(placement);
+        }
+      }
+
+      const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+      for (let r = 0; r < size; r++) {
+        for (let c = 0; c < size; c++) {
+          if (!grid[r][c]) {
+            grid[r][c] = alphabet[Math.floor(Math.random() * alphabet.length)];
+          }
+        }
+      }
+    }
+
+    function tryPlaceWord(word, size) {
+      const dirs = shuffleArray(DIRECTIONS);
+      const maxAttempts = 120;
+      const currentOverlapCount = placedWords.filter(w => w.hasOverlap).length;
+      const maxOverlappingWords = Math.max(1, Math.floor(WORD_COUNT_BY_SIZE[size] * 0.4));
+
+      let bestCandidate = null;
+      let bestScore = -Infinity;
+      let bestHasOverlap = false;
+
+      for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        const dir = dirs[attempt % dirs.length];
+        const maxRow = size - 1 - dir.dr * (word.length - 1);
+        const maxCol = size - 1 - dir.dc * (word.length - 1);
+        if (maxRow < 0 || maxCol < 0) continue;
+
+        const startR = Math.floor(Math.random() * (maxRow + 1));
+        const startC = Math.floor(Math.random() * (maxCol + 1));
+
+        let fits = true;
+        let overlaps = 0;
+        const cells = [];
+        for (let i = 0; i < word.length; i++) {
+          const r = startR + i * dir.dr;
+          const c = startC + i * dir.dc;
+          const existing = grid[r][c];
+          if (existing && existing !== word[i]) {
+            fits = false;
+            break;
+          }
+          if (existing === word[i]) {
+            overlaps++;
+          }
+          cells.push({ r, c });
+        }
+
+        if (!fits) continue;
+
+        const midR = (cells[0].r + cells[cells.length - 1].r) / 2;
+        const midC = (cells[0].c + cells[cells.length - 1].c) / 2;
+        let minDist = size;
+        if (placedWords.length > 0) {
+          for (const pw of placedWords) {
+            const pMidR = (pw.cells[0].r + pw.cells[pw.cells.length - 1].r) / 2;
+            const pMidC = (pw.cells[0].c + pw.cells[pw.cells.length - 1].c) / 2;
+            const dist = Math.hypot(midR - pMidR, midC - pMidC);
+            if (dist < minDist) minDist = dist;
+          }
+        }
+
+        let score = minDist * 2.5 + Math.random() * 1.5;
+        if (overlaps === 1) {
+          score += currentOverlapCount < maxOverlappingWords ? 1.5 : -4;
+        } else if (overlaps > 1) {
+          score -= overlaps * 3;
+        }
+
+        if (score > bestScore) {
+          bestScore = score;
+          bestCandidate = cells;
+          bestHasOverlap = overlaps > 0;
+        }
+      }
+
+      if (bestCandidate) {
+        bestCandidate.forEach(({ r, c }, i) => {
+          grid[r][c] = word[i];
+        });
+        return { word, cells: bestCandidate, found: false, colorObj: null, hasOverlap: bestHasOverlap };
+      }
+      return null;
+    }
+
+    function startGame() {
+      rainbowIndex = 0;
+      tapStartCell = null;
+      isDragging = false;
+      currentLineCells = [];
+
+      generatePuzzle(gridSize);
+
+      menuScreen.classList.add('hidden');
+      gameScreen.classList.remove('hidden');
+      gameScreen.classList.add('flex');
+
+      renderGrid();
+      renderWordBank();
+      updateFoundCounter();
+      clearSvgLayer(foundLayer);
+      clearSvgLayer(activeLayer);
+      clearDynamicGradients();
+    }
+
+    function getFontSizeClass(size) {
+      if (size <= 8) return 'text-2xl sm:text-3xl lg:text-4xl';
+      if (size <= 10) return 'text-xl sm:text-2xl lg:text-3xl';
+      if (size <= 12) return 'text-base sm:text-xl lg:text-2xl';
+      if (size <= 15) return 'text-sm sm:text-lg lg:text-xl';
+      return 'text-xs sm:text-sm lg:text-base';
+    }
+
+    function renderGrid() {
+      letterGridEl.innerHTML = '';
+      letterGridEl.style.gridTemplateColumns = `repeat(${gridSize}, minmax(0, 1fr))`;
+      letterGridEl.style.gridTemplateRows = `repeat(${gridSize}, minmax(0, 1fr))`;
+      highlightSvg.setAttribute('viewBox', `0 0 ${gridSize} ${gridSize}`);
+
+      const fontClass = getFontSizeClass(gridSize);
+      for (let r = 0; r < gridSize; r++) {
+        for (let c = 0; c < gridSize; c++) {
+          const cell = document.createElement('div');
+          cell.className = `letter-cell ${fontClass}`;
+          cell.dataset.r = r;
+          cell.dataset.c = c;
+          cell.textContent = grid[r][c];
+          letterGridEl.appendChild(cell);
+        }
+      }
+    }
+
+    function renderWordBank() {
+      wordListEl.innerHTML = '';
+      const sorted = [...placedWords].sort((a, b) => a.word.localeCompare(b.word));
+      sorted.forEach(item => {
+        const li = document.createElement('li');
+        li.id = `word-badge-${item.word}`;
+        li.className = 'word-item px-2.5 py-1 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 font-display font-bold text-xs sm:text-sm flex items-center justify-center gap-1 shadow-sm';
+        li.innerHTML = `<span class="word-check hidden">✓</span><span>${item.word}</span>`;
+        wordListEl.appendChild(li);
+      });
+    }
+
+    function updateFoundCounter() {
+      const found = placedWords.filter(w => w.found).length;
+      foundCountEl.textContent = `${found} / ${placedWords.length}`;
+    }
+
+    function getActiveStrokeColor() {
+      return COLOR_PALETTE[selectedColor].rgba;
+    }
+
+    let gradientCounter = 0;
+
+    function clearDynamicGradients() {
+      highlightDefs.querySelectorAll('.dynamic-rainbow-grad').forEach(el => el.remove());
+    }
+
+    function createRainbowGradientForLine(startCell, endCell, idPrefix) {
+      const gradId = `${idPrefix}-${++gradientCounter}`;
+      const grad = document.createElementNS('http://www.w3.org/2000/svg', 'linearGradient');
+      grad.setAttribute('id', gradId);
+      grad.setAttribute('class', 'dynamic-rainbow-grad');
+      grad.setAttribute('gradientUnits', 'userSpaceOnUse');
+
+      let x1 = startCell.c + 0.5;
+      let y1 = startCell.r + 0.5;
+      let x2 = endCell.c + 0.5;
+      let y2 = endCell.r + 0.5;
+
+      if (x1 === x2 && y1 === y2) {
+        x1 -= 0.4;
+        y1 -= 0.4;
+        x2 += 0.4;
+        y2 += 0.4;
+      }
+
+      grad.setAttribute('x1', x1);
+      grad.setAttribute('y1', y1);
+      grad.setAttribute('x2', x2);
+      grad.setAttribute('y2', y2);
+
+      const stops = [
+        { offset: '0%',   color: '#f43f5e', opacity: '0.58' },
+        { offset: '20%',  color: '#f97316', opacity: '0.58' },
+        { offset: '40%',  color: '#facc15', opacity: '0.62' },
+        { offset: '60%',  color: '#22c55e', opacity: '0.58' },
+        { offset: '80%',  color: '#3b82f6', opacity: '0.58' },
+        { offset: '100%', color: '#a855f7', opacity: '0.58' }
+      ];
+      stops.forEach(s => {
+        const stop = document.createElementNS('http://www.w3.org/2000/svg', 'stop');
+        stop.setAttribute('offset', s.offset);
+        stop.setAttribute('stop-color', s.color);
+        stop.setAttribute('stop-opacity', s.opacity);
+        grad.appendChild(stop);
+      });
+
+      highlightDefs.appendChild(grad);
+      return `url(#${gradId})`;
+    }
+
+    function clearSvgLayer(layer) {
+      while (layer.firstChild) layer.removeChild(layer.firstChild);
+    }
+
+    function drawHighlightPill(layer, startCell, endCell, strokeColor, isRainbow = false) {
+      if (layer === activeLayer) {
+        highlightDefs.querySelectorAll('[id^="active-rainbow-"]').forEach(el => el.remove());
+      }
+      const finalStroke = isRainbow
+        ? createRainbowGradientForLine(startCell, endCell, layer === activeLayer ? 'active-rainbow' : 'found-rainbow')
+        : strokeColor;
+
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      line.setAttribute('x1', startCell.c + 0.5);
+      line.setAttribute('y1', startCell.r + 0.5);
+      line.setAttribute('x2', endCell.c + 0.5);
+      line.setAttribute('y2', endCell.r + 0.5);
+      line.setAttribute('stroke', finalStroke);
+      line.setAttribute('stroke-width', '0.78');
+      line.setAttribute('stroke-linecap', 'round');
+      layer.appendChild(line);
+    }
+
+    function clearTapStartHighlight() {
+      document.querySelectorAll('.selected-start').forEach(el => el.classList.remove('selected-start'));
+    }
+
+    function getCellFromPoint(clientX, clientY) {
+      const rect = gridContainer.getBoundingClientRect();
+      const x = clientX - rect.left;
+      const y = clientY - rect.top;
+      if (x < 0 || y < 0 || x >= rect.width || y >= rect.height) return null;
+
+      const c = Math.floor((x / rect.width) * gridSize);
+      const r = Math.floor((y / rect.height) * gridSize);
+      if (r < 0 || r >= gridSize || c < 0 || c >= gridSize) return null;
+      return { r, c };
+    }
+
+    function getSnappedLine(start, end) {
+      const dr = end.r - start.r;
+      const dc = end.c - start.c;
+
+      if (dr === 0 && dc === 0) return [start];
+
+      const absR = Math.abs(dr);
+      const absC = Math.abs(dc);
+
+      let stepR = 0;
+      let stepC = 0;
+      let steps = 0;
+
+      if (absR === 0) {
+        stepC = Math.sign(dc);
+        steps = absC;
+      } else if (absC === 0) {
+        stepR = Math.sign(dr);
+        steps = absR;
+      } else if (absR === absC) {
+        stepR = Math.sign(dr);
+        stepC = Math.sign(dc);
+        steps = absR;
+      } else {
+        const angle = Math.atan2(dr, dc);
+        const octant = Math.round(angle / (Math.PI / 4));
+        const map = {
+          '0':  { sr: 0,  sc: 1 },
+          '1':  { sr: 1,  sc: 1 },
+          '2':  { sr: 1,  sc: 0 },
+          '3':  { sr: 1,  sc: -1 },
+          '4':  { sr: 0,  sc: -1 },
+          '-4': { sr: 0,  sc: -1 },
+          '-3': { sr: -1, sc: -1 },
+          '-2': { sr: -1, sc: 0 },
+          '-1': { sr: -1, sc: 1 }
+        };
+        const dir = map[String(octant)];
+        stepR = dir.sr;
+        stepC = dir.sc;
+        steps = Math.max(absR, absC);
+      }
+
+      const line = [];
+      for (let i = 0; i <= steps; i++) {
+        const r = start.r + i * stepR;
+        const c = start.c + i * stepC;
+        if (r < 0 || r >= gridSize || c < 0 || c >= gridSize) break;
+        line.push({ r, c });
+      }
+      return line;
+    }
+
+    gridContainer.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      ensureAudio();
+      const cell = getCellFromPoint(e.clientX, e.clientY);
+      if (!cell) return;
+
+      gridContainer.setPointerCapture(e.pointerId);
+      isDragging = true;
+      dragStartCell = cell;
+      currentLineCells = [cell];
+
+      clearSvgLayer(activeLayer);
+      drawHighlightPill(activeLayer, cell, cell, getActiveStrokeColor(), selectedColor === 'rainbow');
+    });
+
+    gridContainer.addEventListener('pointermove', (e) => {
+      if (!isDragging || !dragStartCell) return;
+      e.preventDefault();
+      const cell = getCellFromPoint(e.clientX, e.clientY);
+      if (!cell) return;
+
+      currentLineCells = getSnappedLine(dragStartCell, cell);
+      clearSvgLayer(activeLayer);
+      drawHighlightPill(
+        activeLayer,
+        currentLineCells[0],
+        currentLineCells[currentLineCells.length - 1],
+        getActiveStrokeColor(),
+        selectedColor === 'rainbow'
+      );
+    });
+
+    function handlePointerEnd(e) {
+      if (!isDragging) return;
+      isDragging = false;
+
+      if (currentLineCells.length === 1) {
+        const tapped = currentLineCells[0];
+        if (tapStartCell) {
+          if (tapStartCell.r === tapped.r && tapStartCell.c === tapped.c) {
+            tapStartCell = null;
+            clearTapStartHighlight();
+            clearSvgLayer(activeLayer);
+          } else {
+            const line = getSnappedLine(tapStartCell, tapped);
+            checkSelection(line);
+            tapStartCell = null;
+            clearTapStartHighlight();
+            clearSvgLayer(activeLayer);
+          }
+        } else {
+          tapStartCell = tapped;
+          clearTapStartHighlight();
+          const el = letterGridEl.querySelector(`[data-r="${tapped.r}"][data-c="${tapped.c}"]`);
+          if (el) el.classList.add('selected-start');
+          clearSvgLayer(activeLayer);
+          drawHighlightPill(activeLayer, tapped, tapped, getActiveStrokeColor(), selectedColor === 'rainbow');
+        }
+      } else if (currentLineCells.length > 1) {
+        tapStartCell = null;
+        clearTapStartHighlight();
+        checkSelection(currentLineCells);
+        clearSvgLayer(activeLayer);
+      }
+
+      dragStartCell = null;
+      currentLineCells = [];
+    }
+
+    gridContainer.addEventListener('pointerup', handlePointerEnd);
+    gridContainer.addEventListener('pointercancel', handlePointerEnd);
+
+    function checkSelection(cells) {
+      const selectedStr = cells.map(({ r, c }) => grid[r][c]).join('');
+      const reversedStr = selectedStr.split('').reverse().join('');
+
+      const match = placedWords.find(w => !w.found && (w.word === selectedStr || w.word === reversedStr));
+      if (!match) return;
+
+      match.found = true;
+      match.colorObj = selectedColor === 'rainbow'
+        ? RAINBOW_CYCLE[rainbowIndex++ % RAINBOW_CYCLE.length]
+        : COLOR_PALETTE[selectedColor];
+
+      const first = match.cells[0];
+      const last = match.cells[match.cells.length - 1];
+      const isRainbow = selectedColor === 'rainbow';
+      drawHighlightPill(foundLayer, first, last, isRainbow ? 'url(#rainbow-grad)' : match.colorObj.rgba, isRainbow);
+
+      spawnGlitterBurst(match.cells, isRainbow ? 'rainbow' : match.colorObj.hex);
+
+      const badge = document.getElementById(`word-badge-${match.word}`);
+      if (badge) {
+        badge.className = `word-item found px-2.5 py-1 rounded-xl border font-display font-bold text-xs sm:text-sm flex items-center justify-center gap-1 shadow-sm ${isRainbow ? COLOR_PALETTE.rainbow.badge : match.colorObj.badge}`;
+        const check = badge.querySelector('.word-check');
+        if (check) check.classList.remove('hidden');
+      }
+
+      updateFoundCounter();
+      playChime();
+
+      if (placedWords.every(w => w.found)) {
+        setTimeout(() => {
+          victoryMessage.textContent = `You found all ${placedWords.length} hidden words!`;
+          victoryModal.classList.remove('hidden');
+          playVictoryFanfare();
+          startConfetti();
+        }, 350);
+      }
+    }
+
+    function showHint() {
+      const unfound = placedWords.filter(w => !w.found);
+      if (unfound.length === 0) return;
+      const target = unfound[Math.floor(Math.random() * unfound.length)];
+      const firstCell = target.cells[0];
+      const el = letterGridEl.querySelector(`[data-r="${firstCell.r}"][data-c="${firstCell.c}"]`);
+      if (!el) return;
+
+      el.classList.remove('hint-active');
+      void el.offsetWidth;
+      el.classList.add('hint-active');
+      setTimeout(() => el.classList.remove('hint-active'), 2800);
+    }
+
+    let glitterParticles = [];
+    let glitterAnimId = null;
+
+    function spawnGlitterBurst(cells, colorMode) {
+      const rect = gridContainer.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      glitterCanvas.width = Math.round(rect.width * dpr);
+      glitterCanvas.height = Math.round(rect.height * dpr);
+
+      const cellW = rect.width / gridSize;
+      const cellH = rect.height / gridSize;
+
+      const rainbowHues = ['#f43f5e', '#f97316', '#facc15', '#22c55e', '#3b82f6', '#a855f7', '#ec4899'];
+      const baseColors = colorMode === 'rainbow'
+        ? ['#fde047', '#ffffff', ...rainbowHues]
+        : ['#fde047', '#ffffff', '#fef08a', colorMode];
+
+      const now = performance.now();
+      const sparklesPerCell = 8;
+
+      cells.forEach(({ r, c }) => {
+        const cx = (c + 0.5) * cellW;
+        const cy = (r + 0.5) * cellH;
+        for (let i = 0; i < sparklesPerCell; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const speed = Math.random() * 1.4 + 0.45;
+          glitterParticles.push({
+            x: cx + (Math.random() - 0.5) * cellW * 0.75,
+            y: cy + (Math.random() - 0.5) * cellH * 0.75,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - 0.35,
+            size: Math.random() * 5 + 3.5,
+            color: baseColors[Math.floor(Math.random() * baseColors.length)],
+            birth: now + Math.random() * 140,
+            life: 650 + Math.random() * 320,
+            rotation: Math.random() * Math.PI,
+            rotSpeed: (Math.random() - 0.5) * 0.14
+          });
+        }
+      });
+
+      if (!glitterAnimId) {
+        glitterAnimId = requestAnimationFrame(animateGlitter);
+      }
+    }
+
+    function drawStar(ctx, x, y, outerR, rotation, color, alpha) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rotation);
+      ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      const innerR = outerR * 0.32;
+      for (let i = 0; i < 8; i++) {
+        const r = i % 2 === 0 ? outerR : innerR;
+        const a = (i * Math.PI) / 4;
+        if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function animateGlitter(now) {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const ctx = glitterCanvas.getContext('2d');
+      ctx.save();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, glitterCanvas.width / dpr, glitterCanvas.height / dpr);
+
+      glitterParticles = glitterParticles.filter(p => {
+        const age = now - p.birth;
+        if (age < 0) return true;
+        if (age >= p.life) return false;
+
+        const t = age / p.life;
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.025;
+        p.rotation += p.rotSpeed;
+
+        const popScale = t < 0.2 ? t / 0.2 : 1 - (t - 0.2) * 0.5;
+        const twinkle = 0.72 + 0.28 * Math.sin(age * 0.045);
+        const alpha = (1 - t * t) * twinkle;
+
+        drawStar(ctx, p.x, p.y, p.size * popScale, p.rotation, p.color, alpha);
+        return true;
+      });
+
+      ctx.restore();
+
+      if (glitterParticles.length > 0) {
+        glitterAnimId = requestAnimationFrame(animateGlitter);
+      } else {
+        glitterAnimId = null;
+        ctx.clearRect(0, 0, glitterCanvas.width, glitterCanvas.height);
+      }
+    }
+
+    let confettiAnimId = null;
+    let confettiParticles = [];
+
+    function startConfetti() {
+      confettiCanvas.classList.remove('hidden');
+      confettiCanvas.width = window.innerWidth;
+      confettiCanvas.height = window.innerHeight;
+      const ctx = confettiCanvas.getContext('2d');
+
+      const colors = ['#f43f5e', '#f97316', '#facc15', '#22c55e', '#3b82f6', '#a855f7', '#ec4899'];
+      confettiParticles = Array.from({ length: 120 }, () => ({
+        x: Math.random() * confettiCanvas.width,
+        y: Math.random() * -confettiCanvas.height * 0.5,
+        w: Math.random() * 10 + 6,
+        h: Math.random() * 6 + 4,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        speedY: Math.random() * 3.5 + 2.5,
+        speedX: Math.random() * 2 - 1,
+        angle: Math.random() * 360,
+        spin: Math.random() * 6 - 3
+      }));
+
+      function animate() {
+        ctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+        confettiParticles.forEach(p => {
+          p.y += p.speedY;
+          p.x += p.speedX;
+          p.angle += p.spin;
+          if (p.y > confettiCanvas.height + 20) {
+            p.y = -20;
+            p.x = Math.random() * confettiCanvas.width;
+          }
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate((p.angle * Math.PI) / 180);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+          ctx.restore();
+        });
+        confettiAnimId = requestAnimationFrame(animate);
+      }
+
+      animate();
+    }
+
+    function stopConfetti() {
+      if (confettiAnimId) {
+        cancelAnimationFrame(confettiAnimId);
+        confettiAnimId = null;
+      }
+      confettiCanvas.classList.add('hidden');
+    }
+
+    window.addEventListener('resize', () => {
+      if (!confettiCanvas.classList.contains('hidden')) {
+        confettiCanvas.width = window.innerWidth;
+        confettiCanvas.height = window.innerHeight;
+      }
+    });
+  </script>
+</body>
+</html>

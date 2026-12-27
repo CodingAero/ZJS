@@ -1,0 +1,150 @@
+/* ==========================================================================
+   Zoe's Game Arcade — Shared Stylesheet
+   Common theme, typography, viewport lock, and reusable UI components
+   ========================================================================== */
+
+:root {
+  --font-display: 'Fredoka', system-ui, -apple-system, sans-serif;
+  --font-body: 'Nunito', system-ui, -apple-system, sans-serif;
+
+  /* Shared Palette */
+  --bg-grad-start: #fce7f3;
+  --bg-grad-mid:   #f5d0fe;
+  --bg-grad-end:   #e0e7ff;
+  --surface-bg:    rgba(255, 255, 255, 0.95);
+  --surface-border: rgba(255, 255, 255, 0.92);
+  --text-main:     #1e293b;
+  --text-muted:    #64748b;
+  --accent-pink:   #ec4899;
+  --accent-purple: #9333ea;
+  --accent-indigo: #4f46e5;
+}
+
+/* Scroll-free viewport lock across desktop, laptop, iPhone, and iPad */
+html, body {
+  height: 100%;
+  height: 100dvh;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body {
+  font-family: var(--font-body);
+  background: linear-gradient(135deg, var(--bg-grad-start) 0%, var(--bg-grad-mid) 50%, var(--bg-grad-end) 100%);
+  color: var(--text-main);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+h1, h2, h3, .font-display {
+  font-family: var(--font-display);
+}
+
+.arcade-card {
+  background: var(--surface-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 3px solid var(--surface-border);
+  border-radius: 1.75rem;
+  box-shadow: 0 20px 40px -15px rgba(147, 51, 234, 0.16),
+              0 8px 16px -8px rgba(15, 23, 42, 0.08);
+}
+
+.btn-home {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.45rem 0.75rem;
+  border-radius: 0.85rem;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 0.85rem;
+  line-height: 1;
+  color: #be185d;
+  background-color: #fdf2f8;
+  border: 1.5px solid #fbcfe8;
+  text-decoration: none;
+  transition: transform 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.btn-home:hover {
+  background-color: #fce7f3;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px -2px rgba(236, 72, 153, 0.22);
+}
+
+.btn-home:active {
+  transform: scale(0.96);
+}
+
+.game-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  text-decoration: none;
+  border-radius: 1.75rem;
+  padding: 1.5rem 1.25rem;
+  background: rgba(255, 255, 255, 0.96);
+  border: 3px solid #ffffff;
+  box-shadow: 0 14px 30px -12px rgba(147, 51, 234, 0.18),
+              0 4px 10px -4px rgba(15, 23, 42, 0.06);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 0.2s ease,
+              border-color 0.2s ease;
+  cursor: pointer;
+}
+
+.game-tile:hover {
+  transform: translateY(-5px) scale(1.02);
+  box-shadow: 0 22px 40px -12px rgba(147, 51, 234, 0.25);
+}
+
+.game-tile:active {
+  transform: scale(0.97);
+}
+
+.tile-icon {
+  width: clamp(68px, 11dvh, 96px);
+  height: clamp(68px, 11dvh, 96px);
+  border-radius: 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 3px solid #ffffff;
+  box-shadow: 0 10px 22px -6px rgba(15, 23, 42, 0.18);
+  margin-bottom: 0.9rem;
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.game-tile:hover .tile-icon {
+  transform: scale(1.06) rotate(-2deg);
+}
+
+@keyframes popIn {
+  0% { transform: scale(0.9); opacity: 0; }
+  65% { transform: scale(1.02); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.animate-pop {
+  animation: popIn 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.bg-bubble {
+  position: fixed;
+  border-radius: 9999px;
+  pointer-events: none;
+  z-index: 0;
+  filter: blur(2px);
+  opacity: 0.45;
+}
